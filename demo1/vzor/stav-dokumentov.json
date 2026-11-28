@@ -9,6 +9,10 @@
     "Montáž do 14 dní od obhliadky.",
     "Servis aj pre zariadenia, ktoré sme nemontovali.",
     "Pracujeme v celom Žilinskom kraji."
+   ],
+   "zdroje": [
+    "Web firmy, stránky Služby a Kontakt (vymyslené pre ukážku)",
+    "Register účtovných závierok (vymyslené pre ukážku)"
    ]
   },
   "obrat": {
@@ -42,6 +46,19 @@
      "cislo": "0",
      "text": "stratených žiadostí"
     }
+   ],
+   "sucasny_stav": [
+    "Zákazník zavolá, napíše e-mail alebo vyplní formulár na webe.",
+    "Dispečerka žiadosť prepíše do zdieľanej tabuľky.",
+    "Podľa vlastného prehľadu vyberie technika a pošle mu správu.",
+    "Technik po práci zavolá späť, čo urobil a aký materiál minul.",
+    "Raz týždenne účtovníčka podľa tabuľky vystaví faktúry."
+   ],
+   "buduci_stav": [
+    "Každá žiadosť z telefónu, e-mailu aj webu sa sama zapíše do jednej schránky.",
+    "Systém navrhne voľného technika podľa lokality a dispečerka ho potvrdí jedným klikom.",
+    "Technik vidí zákazku v mobile a po práci vyplní krátky záznam.",
+    "Po potvrdení záznamu sa faktúra vystaví a odošle automaticky."
    ]
   },
   "sadzba": 60,
@@ -53,27 +70,32 @@
    {
     "nazov": "Analýza procesu",
     "popis": "Rozhovory s dispečerkou a technikmi, mapa dnešného toku",
-    "hodiny": 8
+    "hodiny": 8,
+    "vystup": "Mapa procesu a zoznam zmien"
    },
    {
     "nazov": "Príjem žiadostí",
     "popis": "Spojenie telefónu, e-mailu a webového formulára do jednej schránky",
-    "hodiny": 16
+    "hodiny": 16,
+    "vystup": "Jedna schránka žiadostí napojená na web a e-mail"
    },
    {
     "nazov": "Plánovanie technikov",
     "popis": "Kalendár zákaziek a prehľad v mobile",
-    "hodiny": 20
+    "hodiny": 20,
+    "vystup": "Kalendár zákaziek a mobilný prehľad technika"
    },
    {
     "nazov": "Fakturácia",
     "popis": "Automatické vystavenie faktúry po potvrdení zákazky",
-    "hodiny": 10
+    "hodiny": 10,
+    "vystup": "Automatická faktúra po dokončení"
    },
    {
     "nazov": "Zaučenie a podpora",
     "popis": "Školenie tímu a mesiac podpory po spustení",
-    "hodiny": 6
+    "hodiny": 6,
+    "vystup": "Zaškolený tím a návod na používanie"
    }
   ],
   "harmonogram": [
@@ -103,10 +125,9 @@
     "trvanie_tyzdne": 1
    }
   ],
-  "paleta": {
-   "primarna": "#1D5C8C",
-   "akcent": "#F2A541",
-   "tmava": "#14283A"
+  "navratnost": {
+   "usetrene_hodiny_tyzden": 12,
+   "hodnota_hodiny": 18
   }
  }
 }

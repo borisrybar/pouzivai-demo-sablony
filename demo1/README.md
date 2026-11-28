@@ -1,6 +1,6 @@
 # DEMO #1: šablóna cenovej ponuky v kóde
 
-Jeden skript `napln.py` vyrobí z údajov o firme tri prepojené súbory v dizajne pouzivAI:
+Jeden skript `napln.py` vyrobí z údajov o firme tri prepojené súbory v značke používAI.sk (biela, zelená, čierna, wordmark):
 Kalkulácia (Excel, zdroj pravdy čísel), Ponuka (Word) a Prezentácia (PowerPoint, 10 snímok).
 
     pip install python-docx openpyxl python-pptx

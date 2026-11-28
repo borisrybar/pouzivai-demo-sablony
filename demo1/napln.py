@@ -60,6 +60,9 @@ def eur(x, des=0):
     s = f"{x:,.{des}f}".replace(",", " ").replace(".", ",")
     return s + " €"
 
+def cislo_sk(x):
+    return f"{x:g}".replace(".", ",")
+
 def datum_sk(d):
     return f"{d.day}. {d.month}. {d.year}"
 
@@ -85,9 +88,11 @@ def vypocet(d):
     return dict(polozky=polozky, medzisucet=medzisucet, zlava=zlava, bez_dph=bez, dph=dph,
                 s_dph=round(bez + dph, 2), hodiny=hodiny, tyzdne=tyzdne, sadzba=sadzba)
 
+# Značka pouzivAI.sk: biela, zelená, čierna (rovnaké tokeny ako artefakt ukážky).
+ZELENA, ZELENA_TMAVA, ZELENA_SVETLA, CIERNA = "#12A150", "#0B7A3A", "#E3F4EA", "#111412"
+
 def paleta(d):
-    p = d.get("paleta") or {}
-    return p.get("primarna", "#1D4E89"), p.get("akcent", "#F2A541"), p.get("tmava", "#16222E")
+    return ZELENA, ZELENA_TMAVA, CIERNA
 
 # ---------------------------------------------------------------- Excel
 
@@ -113,11 +118,13 @@ def vyrob_xlsx(d, v, cesta):
     riadky = [("Firma", d["firma"]["nazov"]), ("IČO", d["firma"].get("ico", "")), ("Mesto", d["firma"].get("mesto", "")),
               ("Služba v ponuke", d["sluzba"]["nazov"]), ("Dátum ponuky", d.get("datum", "")),
               ("Platnosť ponuky (dni)", int(d.get("platnost_dni", 14))),
-              ("Hodinová sadzba (€)", v["sadzba"]), ("Zľava (%)", float(d.get("zlava_pct", 0))), ("DPH (%)", float(d.get("dph_pct", 23)))]
+              ("Hodinová sadzba (€)", v["sadzba"]), ("Zľava (%)", float(d.get("zlava_pct", 0))), ("DPH (%)", float(d.get("dph_pct", 23))),
+              ("Ušetrené hodiny týždenne", float((d.get("navratnost") or {}).get("usetrene_hodiny_tyzden", 0))),
+              ("Hodnota hodiny vo firme (€)", float((d.get("navratnost") or {}).get("hodnota_hodiny", 0)))]
     for i, (k, hod) in enumerate(riadky, start=4):
         ws.cell(i, 1, k).font = Font(name=FONT, color="44505A")
         c = ws.cell(i, 2, hod); c.font = Font(name=FONT, bold=True); c.border = ram
-        if k in ("Hodinová sadzba (€)", "Zľava (%)", "DPH (%)", "Platnosť ponuky (dni)"):
+        if k in ("Hodinová sadzba (€)", "Zľava (%)", "DPH (%)", "Platnosť ponuky (dni)", "Ušetrené hodiny týždenne", "Hodnota hodiny vo firme (€)"):
             c.fill = vstup_fill
     ws["B10"].number_format = '#,##0.00 "€"'
     ws.column_dimensions["A"].width = 26; ws.column_dimensions["B"].width = 44
@@ -149,7 +156,7 @@ def vyrob_xlsx(d, v, cesta):
         c = wp.cell(r, 6, f); c.number_format = '#,##0.00 "€"'; c.font = Font(name=FONT, bold=True)
         if k == "Cena s DPH":
             for j in (5, 6):
-                wp.cell(r, j).fill = PatternFill("solid", fgColor=A); wp.cell(r, j).font = Font(name=FONT, bold=True, size=12)
+                wp.cell(r, j).fill = PatternFill("solid", fgColor=P); wp.cell(r, j).font = Font(name=FONT, bold=True, size=12, color="FFFFFF")
     wp.cell(rk, 3, "Spolu hodín").alignment = Alignment(horizontal="right")
     wp.cell(rk, 4, f"=SUM(D{r0}:D{rk - 1})").font = Font(name=FONT, bold=True)
     for col, w in zip("ABCDEF", (5, 30, 52, 10, 12, 14)):
@@ -217,6 +224,8 @@ def precitaj_xlsx(cesta, d):
     n["sadzba"] = float(ws["B10"].value)
     n["zlava_pct"] = float(ws["B11"].value or 0)
     n["dph_pct"] = float(ws["B12"].value or 23)
+    if ws["A13"].value:
+        n["navratnost"] = {"usetrene_hodiny_tyzden": float(ws["B13"].value or 0), "hodnota_hodiny": float(ws["B14"].value or 0)}
     wp = wb["Položky"]
     for i, p in enumerate(n["polozky"]):
         r = 5 + i
@@ -264,59 +273,86 @@ def cislo_strany(par):
         else:
             it = OxmlElement("w:instrText"); it.set(qn("xml:space"), "preserve"); it.text = txt; r._r.append(it)
 
+def wordmark_docx(par, size=14):
+    text(par, "použív", size, True, CIERNA); text(par, "AI", size * 1.3, True, ZELENA); text(par, ".sk", size, True, CIERNA)
+
+def navratnost(d, v):
+    n = d.get("navratnost") or {}
+    h, c = float(n.get("usetrene_hodiny_tyzden", 0)), float(n.get("hodnota_hodiny", 0))
+    mes = round(h * c * 52 / 12, 2)
+    return dict(hodiny=h, hodnota=c, mesacne=mes, rocne=round(mes * 12, 2),
+                mesiace=(round(v["bez_dph"] / mes, 1) if mes else None))
+
 def vyrob_docx(d, v, cesta):
-    pri, akc, tma = paleta(d)
     doc = Document()
     st = doc.styles["Normal"]; st.font.name = FONT; st.font.size = Pt(11)
     st.element.rPr.rFonts.set(qn("w:eastAsia"), FONT)
     for s in doc.sections:
         s.top_margin, s.bottom_margin, s.left_margin, s.right_margin = Cm(2.2), Cm(2), Cm(2.3), Cm(2.3)
-    f = d["firma"]; sl = d["sluzba"]
+    f = d["firma"]; sl = d["sluzba"]; nv = navratnost(d, v)
     datum = dt.date.fromisoformat(d.get("datum", dt.date.today().isoformat()))
     platnost = datum + dt.timedelta(days=int(d.get("platnost_dni", 14)))
 
-    # titulná strana: farebný blok
-    t = doc.add_table(rows=1, cols=1); bez_ramu(t); c = t.cell(0, 0); tien(c, pri); okraje_bunky(c, 1.0)
-    p = c.paragraphs[0]; text(p, "CENOVÁ PONUKA", 12, True, "#FFFFFF")
-    p = c.add_paragraph(); p.paragraph_format.space_before = Pt(18); text(p, f["nazov"], 34, True, "#FFFFFF")
-    p = c.add_paragraph(); text(p, sl["nazov"], 18, False, akc)
-    p = c.add_paragraph(); p.paragraph_format.space_before = Pt(36)
-    text(p, f"{datum_sk(datum)} · platnosť do {datum_sk(platnost)}", 11, False, "#FFFFFF")
-    p = c.add_paragraph(); p.paragraph_format.space_after = Pt(30); text(p, PATA, 9, False, svetlejsia(pri, 0.6))
-    c.paragraphs[0].paragraph_format.space_before = Pt(30)
-    p = doc.add_paragraph(); p.paragraph_format.space_before = Pt(26)
-    text(p, "Cena bez DPH  ", 12, False, "#6B7680"); text(p, eur(v["bez_dph"]), 26, True, pri)
-    p = doc.add_paragraph(); text(p, f"{eur(v['s_dph'])} s DPH · {v['hodiny']:.0f} hodín práce · {v['tyzdne']} týždňov", 11, False, "#44505A")
-    p = doc.add_paragraph(); p.paragraph_format.space_before = Pt(24); text(p, "Obsah", 14, True, pri)
-    for i, k in enumerate(["Čo sme o vás zistili", "Návrh riešenia", "Rozsah a výstupy", "Harmonogram", "Cena", "Prečo práve my", "Podmienky", "Ďalší postup a podpisy"], 1):
-        p = doc.add_paragraph(); p.paragraph_format.space_after = Pt(2); text(p, f"{i}   {k}", 11, False, "#2B333B")
-    doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+    def zlom():
+        doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
 
     def nadpis(n, t):
-        p = doc.add_paragraph(); p.paragraph_format.space_before = Pt(14); p.paragraph_format.space_after = Pt(6)
-        text(p, f"{n}  ", 20, True, akc); text(p, t, 20, True, pri)
+        p = doc.add_paragraph(); p.paragraph_format.space_before = Pt(16); p.paragraph_format.space_after = Pt(4)
+        p.paragraph_format.keep_with_next = True
+        text(p, f"{n:02d}  ", 13, True, ZELENA); text(p, t, 20, True, CIERNA)
+        p = doc.add_paragraph(); p.paragraph_format.space_after = Pt(8); p.paragraph_format.keep_with_next = True
+        pPr = p._p.get_or_add_pPr(); b = OxmlElement("w:pBdr"); e = OxmlElement("w:bottom")
+        for k, val in (("val", "single"), ("sz", "12"), ("space", "1"), ("color", ZELENA.lstrip("#"))):
+            e.set(qn(f"w:{k}"), val)
+        b.append(e); pPr.append(b)
 
-    def odsek(t):
-        p = doc.add_paragraph(); p.paragraph_format.space_after = Pt(6); p.paragraph_format.line_spacing = 1.2; text(p, t, 11)
+    def podnadpis(t):
+        p = doc.add_paragraph(); p.paragraph_format.space_before = Pt(8); p.paragraph_format.keep_with_next = True
+        text(p, t, 12, True, ZELENA_TMAVA)
 
-    def odrazky(zoz):
-        for z in zoz:
-            p = doc.add_paragraph(style="List Bullet"); p.paragraph_format.space_after = Pt(3); text(p, z, 11)
+    def odsek(t, size=11, farba=None):
+        p = doc.add_paragraph(); p.paragraph_format.space_after = Pt(6); p.paragraph_format.line_spacing = 1.25
+        text(p, t, size, False, farba)
 
-    def tabulka(hlavicka, riadky, sirky, sucet=None):
+    def odrazky(zoz, styl="List Bullet"):
+        for i, z in enumerate(zoz, 1):
+            if styl == "List Number":  # vlastné číslovanie, aby každý zoznam začínal od 1
+                p = doc.add_paragraph(); p.paragraph_format.left_indent = Cm(0.9); p.paragraph_format.first_line_indent = Cm(-0.6)
+                text(p, f"{i}.  ", 11, True, ZELENA)
+            else:
+                p = doc.add_paragraph(style=styl)
+            p.paragraph_format.space_after = Pt(3); p.paragraph_format.line_spacing = 1.2
+            text(p, z, 11)
+
+    def box(nazov, riadky, fill=ZELENA_SVETLA, italic=False):
+        t = doc.add_table(rows=1, cols=1); bez_ramu(t); c = t.cell(0, 0); tien(c, fill); okraje_bunky(c, 0.4)
+        c.paragraphs[0].text = ""; text(c.paragraphs[0], nazov, 9, True, ZELENA_TMAVA)
+        for r in riadky:
+            p = c.add_paragraph(); p.paragraph_format.space_before = Pt(4); text(p, r, 11, False, CIERNA, italic=italic)
+        doc.add_paragraph()
+
+    def kpi(polozky):
+        t = doc.add_table(rows=1, cols=len(polozky)); bez_ramu(t)
+        for j, (cislo, popis) in enumerate(polozky):
+            c = t.cell(0, j); tien(c, ZELENA if j == 0 else ZELENA_SVETLA); okraje_bunky(c, 0.35)
+            c.paragraphs[0].text = ""; text(c.paragraphs[0], cislo, 20, True, "#FFFFFF" if j == 0 else ZELENA_TMAVA)
+            text(c.add_paragraph(), popis, 9.5, False, "#FFFFFF" if j == 0 else CIERNA)
+        doc.add_paragraph()
+
+    def tabulka(hlavicka, riadky, sirky, sucet=None, tucny_stlpec=None):
         tb = doc.add_table(rows=1, cols=len(hlavicka)); tb.alignment = WD_TABLE_ALIGNMENT.CENTER; tb.style = "Table Grid"
         for j, h in enumerate(hlavicka):
-            c = tb.rows[0].cells[j]; tien(c, pri); c.paragraphs[0].text = ""; text(c.paragraphs[0], h, 10, True, "#FFFFFF")
+            c = tb.rows[0].cells[j]; tien(c, CIERNA); c.paragraphs[0].text = ""; text(c.paragraphs[0], h, 10, True, "#FFFFFF")
         for i, rw in enumerate(riadky):
             cells = tb.add_row().cells
             for j, val in enumerate(rw):
-                cells[j].paragraphs[0].text = ""; text(cells[j].paragraphs[0], str(val), 10, j == 1 and len(hlavicka) > 3)
+                cells[j].paragraphs[0].text = ""; text(cells[j].paragraphs[0], str(val), 10, j == tucny_stlpec)
                 if i % 2 == 1:
-                    tien(cells[j], svetlejsia(pri, 0.9))
+                    tien(cells[j], "#F4F8F5")
         if sucet:
             cells = tb.add_row().cells
             for j, val in enumerate(sucet):
-                tien(cells[j], akc); cells[j].paragraphs[0].text = ""; text(cells[j].paragraphs[0], str(val), 10, True, tma)
+                tien(cells[j], ZELENA); cells[j].paragraphs[0].text = ""; text(cells[j].paragraphs[0], str(val), 10.5, True, "#FFFFFF")
         tb.autofit = False
         for j, w in enumerate(sirky):
             tb.columns[j].width = Cm(w)
@@ -326,67 +362,151 @@ def vyrob_docx(d, v, cesta):
         doc.add_paragraph()
         return tb
 
+    # ---- titulná strana
+    p = doc.add_paragraph(); wordmark_docx(p, 16)
+    p = doc.add_paragraph(); p.paragraph_format.space_before = Pt(70); text(p, "CENOVÁ PONUKA", 12, True, ZELENA)
+    p = doc.add_paragraph(); p.paragraph_format.space_before = Pt(6); text(p, f["nazov"], 36, True, CIERNA)
+    p = doc.add_paragraph(); text(p, sl["nazov"], 18, False, ZELENA_TMAVA)
+    p = doc.add_paragraph(); p.paragraph_format.space_before = Pt(36)
+    kpi([(eur(v["bez_dph"]), "cena bez DPH"), (f"{v['hodiny']:.0f} h", "práce"), (f"{v['tyzdne']} týž.", "do spustenia")]
+        + ([(f"{cislo_sk(nv['mesiace'])} mes.", "návratnosť")] if nv["mesiace"] else []))
+    p = doc.add_paragraph(); p.paragraph_format.space_before = Pt(60)
+    text(p, f"{f['nazov']}" + (f" · IČO {f['ico']}" if f.get("ico") else "") + (f" · {f['mesto']}" if f.get("mesto") else ""), 10, False, "#5B6660")
+    p = doc.add_paragraph(); text(p, f"Dátum: {datum_sk(datum)} · platnosť do {datum_sk(platnost)}", 10, False, "#5B6660")
+    p = doc.add_paragraph(); text(p, PATA, 9, False, "#5B6660", italic=True)
+    zlom()
+
+    # ---- obsah a zhrnutie
+    p = doc.add_paragraph(); text(p, "Obsah", 20, True, CIERNA)
+    kapitoly = ["Čo sme o vás zistili", "Ako to funguje dnes", "Návrh riešenia", "Rozsah a výstupy", "Harmonogram",
+                "Cena", "Návratnosť", "Riziká a ako ich riešime", "Čo potrebujeme od vás", "Prečo práve my", "Podmienky", "Ďalší postup a podpisy"]
+    for i, k in enumerate(kapitoly, 1):
+        p = doc.add_paragraph(); p.paragraph_format.space_after = Pt(1)
+        text(p, f"{i:02d}   ", 11, True, ZELENA); text(p, k, 11, False, CIERNA)
+    p = doc.add_paragraph(); p.paragraph_format.space_before = Pt(24); text(p, "Zhrnutie pre vedenie", 20, True, CIERNA)
+    zhrnutie = (f"{f['nazov']} dnes rieši {sl['nazov'].lower()} prevažne ručne. Navrhujeme to za {v['tyzdne']} týždňov "
+                f"zautomatizovať v {len(v['polozky'])} krokoch za {eur(v['bez_dph'])} bez DPH.")
+    if nv["mesiace"]:
+        zhrnutie += (f" Firme to ušetrí približne {nv['hodiny']:g} hodín práce týždenne, teda asi {eur(nv['mesacne'])} mesačne. "
+                     f"Investícia sa tak vráti približne za {cislo_sk(nv['mesiace'])} mesiaca.")
+    odsek(zhrnutie)
+    if sl.get("prinosy"):
+        kpi([(pr["cislo"], pr["text"]) for pr in sl["prinosy"][:3]])
+    zlom()
+
+    # ---- 01 zistenia, 02 dnešný stav
     nadpis(1, "Čo sme o vás zistili")
     odsek(f["popis"])
     if f.get("citaty"):
-        t = doc.add_table(rows=1, cols=1); bez_ramu(t); c = t.cell(0, 0); tien(c, svetlejsia(pri, 0.9)); okraje_bunky(c, 0.4)
-        c.paragraphs[0].text = ""; text(c.paragraphs[0], "Z vášho webu", 9, True, pri)
-        for q in f["citaty"][:3]:
-            p = c.add_paragraph(); text(p, f"„{q}“", 11, False, "#2B333B", italic=True)
-        doc.add_paragraph()
+        box("Z VÁŠHO WEBU", [f"„{q}“" for q in f["citaty"][:3]], italic=True)
     if d.get("obrat"):
         o = d["obrat"]
-        odsek(f"Podľa verejného {o.get('zdroj', 'registra')} dosiahla spoločnosť v roku {o.get('rok', '')} ročný obrat {eur(float(o['suma']))}. "
-              f"Rozsah ponuky sme prispôsobili veľkosti firmy.")
-    nadpis(2, "Návrh riešenia")
+        odsek(f"Podľa verejného {o.get('zdroj', 'registra')} dosiahla spoločnosť v roku {o.get('rok', '')} obrat {eur(float(o['suma']))}. "
+              f"Rozsah aj cenu ponuky sme prispôsobili veľkosti firmy.")
+    if f.get("zdroje"):
+        podnadpis("Zdroje"); odrazky(f["zdroje"])
+    nadpis(2, "Ako to funguje dnes")
+    if sl.get("sucasny_stav"):
+        odrazky(sl["sucasny_stav"], "List Number")
+    if sl.get("vyzvy"):
+        podnadpis("Kde to dnes bolí"); odrazky(sl["vyzvy"])
+    zlom()
+
+    # ---- 03 návrh
+    nadpis(3, "Návrh riešenia")
     odsek(sl.get("preco", ""))
+    if sl.get("buduci_stav"):
+        podnadpis("Ako to bude fungovať"); odrazky(sl["buduci_stav"], "List Number")
     if sl.get("ciele"):
-        p = doc.add_paragraph(); text(p, "Ciele spolupráce", 12, True, tma); odrazky(sl["ciele"])
+        podnadpis("Ciele spolupráce"); odrazky(sl["ciele"])
     if sl.get("prinosy"):
-        t = doc.add_table(rows=1, cols=len(sl["prinosy"][:3])); bez_ramu(t)
-        for j, pr in enumerate(sl["prinosy"][:3]):
-            c = t.cell(0, j); tien(c, svetlejsia(pri, 0.88)); okraje_bunky(c, 0.35)
-            c.paragraphs[0].text = ""; text(c.paragraphs[0], pr["cislo"], 22, True, pri)
-            text(c.add_paragraph(), pr["text"], 10, False, "#2B333B")
-        doc.add_paragraph()
-    nadpis(3, "Rozsah a výstupy")
-    tabulka(["#", "Položka", "Popis", "Hodiny"],
-            [[i + 1, p["nazov"], p.get("popis", ""), f"{p['hodiny']:.0f}"] for i, p in enumerate(v["polozky"])],
-            [1, 4.5, 9, 2], ["", "Spolu", "", f"{v['hodiny']:.0f}"])
-    nadpis(4, "Harmonogram")
-    tabulka(["Fáza", "Týždeň", "Trvanie"],
-            [[h["faza"], f"od {h['zaciatok_tyzden']}. týždňa", f"{h['trvanie_tyzdne']} týž."] for h in d["harmonogram"]],
-            [9, 4, 3.5])
-    nadpis(5, "Cena")
+        podnadpis("Čo vám to prinesie"); kpi([(pr["cislo"], pr["text"]) for pr in sl["prinosy"][:3]])
+    zlom()
+
+    # ---- 04 rozsah, 05 harmonogram
+    nadpis(4, "Rozsah a výstupy")
+    tabulka(["#", "Položka", "Čo dostanete", "Hodiny"],
+            [[i + 1, p["nazov"], p.get("popis", "") + ("\nVýstup: " + p["vystup"] if p.get("vystup") else ""), f"{p['hodiny']:.0f}"]
+             for i, p in enumerate(v["polozky"])],
+            [1, 4.2, 9.3, 1.9], ["", "Spolu", "", f"{v['hodiny']:.0f}"], tucny_stlpec=1)
+    nadpis(5, "Harmonogram")
+    tyz = max(v["tyzdne"], 1)
+    hl = ["Fáza"] + [f"T{t}" for t in range(1, tyz + 1)]
+    tb = doc.add_table(rows=1, cols=len(hl)); tb.style = "Table Grid"; tb.alignment = WD_TABLE_ALIGNMENT.CENTER
+    for j, h in enumerate(hl):
+        c = tb.rows[0].cells[j]; tien(c, CIERNA); c.paragraphs[0].text = ""; text(c.paragraphs[0], h, 9.5, True, "#FFFFFF")
+    for h in d["harmonogram"]:
+        cells = tb.add_row().cells; cells[0].paragraphs[0].text = ""; text(cells[0].paragraphs[0], h["faza"], 10, True)
+        z, tr = int(h["zaciatok_tyzden"]), int(h["trvanie_tyzdne"])
+        for t in range(1, tyz + 1):
+            if z <= t < z + tr:
+                tien(cells[t], ZELENA)
+    tb.autofit = False
+    sirka_t = min(1.6, 11.0 / tyz)
+    for rw in tb.rows:
+        rw.cells[0].width = Cm(5.2)
+        for t in range(1, tyz + 1):
+            rw.cells[t].width = Cm(sirka_t)
+    doc.add_paragraph()
+    odsek(f"Spustenie celého riešenia trvá {tyz} týždňov. Výsledok každej fázy vidíte hneď po jej skončení.", 10, "#5B6660")
+    zlom()
+
+    # ---- 06 cena, 07 návratnosť
+    nadpis(6, "Cena")
     rows = [[p["nazov"], f"{p['hodiny']:.0f} h × {eur(v['sadzba'])}", eur(p["spolu"], 2)] for p in v["polozky"]]
     rows.append(["Medzisúčet", "", eur(v["medzisucet"], 2)])
     if v["zlava"]:
         rows.append([f"Zľava {d.get('zlava_pct', 0):g} %", "", "− " + eur(v["zlava"], 2)])
     rows.append(["Cena bez DPH", "", eur(v["bez_dph"], 2)])
     rows.append([f"DPH {d.get('dph_pct', 23):g} %", "", eur(v["dph"], 2)])
-    tabulka(["Položka", "Výpočet", "Suma"], rows, [8, 5, 3.5], ["Cena s DPH", "", eur(v["s_dph"], 2)])
-    p = doc.add_paragraph(); text(p, "Všetky sumy pochádzajú zo súboru Kalkulácia (zdroj pravdy čísel).", 9, False, "#6B7680", italic=True)
-    nadpis(6, "Prečo práve my")
+    tabulka(["Položka", "Výpočet", "Suma"], rows, [8.4, 5, 3.4], ["Cena s DPH", "", eur(v["s_dph"], 2)], tucny_stlpec=0)
+    odsek("Všetky sumy pochádzajú zo súboru Kalkulácia, ktorý je zdrojom čísel pre ponuku aj prezentáciu.", 9.5, "#5B6660")
+    if nv["mesiace"]:
+        nadpis(7, "Návratnosť")
+        odsek(f"Rátame s úsporou {nv['hodiny']:g} hodín práce týždenne pri hodnote {eur(nv['hodnota'])} za hodinu práce vo vašej firme.")
+        kpi([(eur(nv["mesacne"]), "úspora mesačne"), (eur(nv["rocne"]), "úspora za rok"), (f"{cislo_sk(nv['mesiace'])} mes.", "návratnosť investície")])
+        odsek("Predpoklady úspory sú v Kalkulácii medzi vstupmi. Keď ich zmeníte, prepočíta sa aj táto časť.", 9.5, "#5B6660")
+    zlom()
+
+    # ---- 08 riziká, 09 od vás, 10 prečo my
+    nadpis(8, "Riziká a ako ich riešime")
+    rizika = d.get("rizika") or [
+        {"riziko": "Tím si nové riešenie neosvojí", "opatrenie": "Zaučenie po každej fáze a mesiac podpory po spustení"},
+        {"riziko": "Výpadok napojenej služby", "opatrenie": "Záložný ručný postup a upozornenie zodpovednej osobe"},
+        {"riziko": "Zmena požiadaviek počas práce", "opatrenie": "Zmeny oceníme vopred podľa sadzby v kalkulácii"}]
+    tabulka(["Riziko", "Ako ho riešime"], [[r["riziko"], r["opatrenie"]] for r in rizika], [6.2, 10.6], tucny_stlpec=0)
+    nadpis(9, "Čo potrebujeme od vás")
+    odrazky(d.get("od_vas") or ["Kontaktnú osobu, ktorá rozhoduje o procese.", "Prístupy k nástrojom, ktoré dnes používate.",
+                                "Hodinu času týždenne na kontrolu výsledkov."])
+    nadpis(10, "Prečo práve my")
     odrazky(d.get("preco_my") or ["Riešenie stavané na mieru vašej firmy, nie krabicový produkt.",
                                    "Pracujeme po etapách, výsledok vidíte po každom kroku.",
                                    "Po odovzdaní vás zaučíme, aby ste riešenie vedeli používať sami."])
-    nadpis(7, "Podmienky")
+    zlom()
+
+    # ---- 11 podmienky, 12 podpisy
+    nadpis(11, "Podmienky")
     odrazky([f"Ponuka platí do {datum_sk(platnost)}.",
              "Platba 50 % pri podpise, 50 % pri odovzdaní, splatnosť faktúr 14 dní.",
              "Zmeny rozsahu oceníme podľa hodinovej sadzby uvedenej v kalkulácii.",
+             "Zdrojové nastavenia a dokumentácia patria po zaplatení vám.",
              "Obe strany zachovajú dôvernosť poskytnutých informácií."])
-    nadpis(8, "Ďalší postup a podpisy")
-    odrazky(["Krátky úvodný hovor a potvrdenie rozsahu.", "Podpis ponuky a štart prvej fázy.", "Priebežné odovzdávanie podľa harmonogramu."])
+    nadpis(12, "Ďalší postup a podpisy")
+    odrazky(["Krátky úvodný hovor a potvrdenie rozsahu.", "Podpis ponuky a štart prvej fázy.",
+             "Priebežné odovzdávanie podľa harmonogramu."], "List Number")
     t = doc.add_table(rows=2, cols=2); bez_ramu(t)
     for j, k in enumerate(["Za objednávateľa", "Za dodávateľa"]):
-        t.cell(0, j).paragraphs[0].text = ""; p = t.cell(0, j).paragraphs[0]; p.paragraph_format.space_before = Pt(40)
-        text(p, "_______________________", 11, False, "#6B7680")
-        text(t.cell(1, j).paragraphs[0], k + (f"\n{f['nazov']}" if j == 0 else "\nUkážkový dodávateľ"), 10, False, "#44505A")
-    # päta
+        t.cell(0, j).paragraphs[0].text = ""; p = t.cell(0, j).paragraphs[0]; p.paragraph_format.space_before = Pt(50)
+        text(p, "_______________________", 11, False, "#5B6660")
+        text(t.cell(1, j).paragraphs[0], k + (f"\n{f['nazov']}" if j == 0 else "\nUkážkový dodávateľ"), 10, False, CIERNA)
+
     for s in doc.sections:
+        s.different_first_page_header_footer = True
+        hp = s.header.paragraphs[0]; hp.alignment = WD_ALIGN_PARAGRAPH.RIGHT; wordmark_docx(hp, 9)
         p = s.footer.paragraphs[0]; p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         text(p, PATA + " · strana ", 8, False, "#8A949C"); cislo_strany(p)
     doc.save(cesta)
+
 
 # ---------------------------------------------------------------- PowerPoint
 
@@ -410,22 +530,30 @@ def vyrob_pptx(d, v, cesta):
             r = p.add_run(); r.text = riadok; r.font.size = PPt(size); r.font.bold = bold; r.font.color.rgb = farba; r.font.name = FONT
         return tb
 
+    def wordmark(s, x, y, size, farba=None):
+        tb = s.shapes.add_textbox(x, y, Inches(3), Inches(0.6)); p = tb.text_frame.paragraphs[0]
+        for t, k, c in (("použív", 1, farba or T), ("AI", 1.3, P), (".sk", 1, farba or T)):
+            r = p.add_run(); r.text = t; r.font.size = PPt(size * k); r.font.bold = True; r.font.color.rgb = c; r.font.name = FONT
+        return tb
+
     def snimka(nadpis_t, cislo):
         s = prs.slides.add_slide(prazdny)
         obdlznik(s, 0, 0, Inches(0.35), H, P)
-        txt(s, Inches(0.8), Inches(0.45), Inches(10.5), Inches(0.9), nadpis_t, 32, True, P)
-        obdlznik(s, Inches(0.8), Inches(1.32), Inches(1.2), Inches(0.08), A)
+        txt(s, Inches(0.8), Inches(0.45), Inches(10.5), Inches(0.9), nadpis_t, 32, True, T)
+        obdlznik(s, Inches(0.8), Inches(1.32), Inches(1.2), Inches(0.08), P)
+        wordmark(s, W - Inches(2.6), Inches(0.5), 14)
         txt(s, Inches(0.8), H - Inches(0.55), Inches(9), Inches(0.4), PATA, 10, False, SIVA)
         txt(s, W - Inches(1.3), H - Inches(0.55), Inches(0.8), Inches(0.4), str(cislo), 10, False, SIVA, PP_ALIGN.RIGHT)
         return s
 
     # 1 titul
-    s = prs.slides.add_slide(prazdny); obdlznik(s, 0, 0, W, H, P)
-    obdlznik(s, Inches(0.8), Inches(2.2), Inches(1.6), Inches(0.1), A)
-    txt(s, Inches(0.8), Inches(1.5), Inches(11), Inches(0.6), "PONUKA PRE", 16, True, BIELA)
-    txt(s, Inches(0.8), Inches(2.5), Inches(11.5), Inches(1.6), f["nazov"], 54, True, BIELA)
-    txt(s, Inches(0.8), Inches(4.1), Inches(11.5), Inches(1), sl["nazov"], 28, False, A)
-    txt(s, Inches(0.8), H - Inches(1.1), Inches(11), Inches(0.5), PATA, 12, False, BIELA)
+    s = prs.slides.add_slide(prazdny); obdlznik(s, 0, 0, Inches(0.35), H, P)
+    wordmark(s, Inches(0.8), Inches(0.5), 24)
+    txt(s, Inches(0.8), Inches(2.0), Inches(11), Inches(0.6), "PONUKA PRE", 16, True, P)
+    obdlznik(s, Inches(0.8), Inches(2.6), Inches(1.6), Inches(0.1), P)
+    txt(s, Inches(0.8), Inches(2.85), Inches(11.5), Inches(1.6), f["nazov"], 54, True, T)
+    txt(s, Inches(0.8), Inches(4.4), Inches(11.5), Inches(1), sl["nazov"], 28, False, A)
+    txt(s, Inches(0.8), H - Inches(1.1), Inches(11), Inches(0.5), PATA, 12, False, SIVA)
     # 2 kto ste
     s = snimka("Čo robíte", 2)
     txt(s, Inches(0.8), Inches(1.8), Inches(6.8), Inches(4.5), f["popis"], 18)
@@ -437,8 +565,8 @@ def vyrob_pptx(d, v, cesta):
     vyzvy = sl.get("vyzvy") or ["Rutinná práca berie čas, ktorý chýba na zákazníkov.", "Informácie sú rozhádzané v e-mailoch a tabuľkách.", "Rast firmy naráža na kapacitu ľudí."]
     for i, vz in enumerate(vyzvy[:3]):
         y = Inches(1.9 + i * 1.45)
-        obdlznik(s, Inches(0.8), y, Inches(0.9), Inches(0.9), A, MSO_SHAPE.OVAL)
-        txt(s, Inches(0.8), y, Inches(0.9), Inches(0.9), str(i + 1), 24, True, T, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+        obdlznik(s, Inches(0.8), y, Inches(0.9), Inches(0.9), P, MSO_SHAPE.OVAL)
+        txt(s, Inches(0.8), y, Inches(0.9), Inches(0.9), str(i + 1), 24, True, BIELA, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
         txt(s, Inches(2.0), y + Inches(0.12), Inches(10.5), Inches(1), vz, 22)
     # 4 riešenie
     s = snimka("Riešenie: " + sl["nazov"], 4)
@@ -452,7 +580,7 @@ def vyrob_pptx(d, v, cesta):
     for i, pr in enumerate((sl.get("prinosy") or [])[:3]):
         x = Inches(0.8 + i * 4.05)
         obdlznik(s, x, Inches(1.9), Inches(3.8), Inches(4.2), P, MSO_SHAPE.ROUNDED_RECTANGLE)
-        txt(s, x, Inches(2.4), Inches(3.8), Inches(1.4), pr["cislo"], 54, True, A, PP_ALIGN.CENTER)
+        txt(s, x, Inches(2.4), Inches(3.8), Inches(1.4), pr["cislo"], 54, True, BIELA, PP_ALIGN.CENTER)
         txt(s, x + Inches(0.3), Inches(4.0), Inches(3.2), Inches(1.8), pr["text"], 18, False, BIELA, PP_ALIGN.CENTER)
     # 6 rozsah
     s = snimka("Rozsah", 6)
@@ -482,7 +610,8 @@ def vyrob_pptx(d, v, cesta):
     txt(s, Inches(0.8), Inches(1.8), Inches(5), Inches(0.5), "Cena bez DPH", 18, False, SIVA)
     txt(s, Inches(0.8), Inches(2.3), Inches(5.5), Inches(1.3), eur(v["bez_dph"]), 60, True, P)
     txt(s, Inches(0.8), Inches(3.7), Inches(5.5), Inches(1.5),
-        f"{eur(v['s_dph'])} s DPH\n{v['hodiny']:.0f} hodín · {eur(v['sadzba'])} za hodinu" + (f"\nzľava {d.get('zlava_pct', 0):g} %" if v["zlava"] else ""), 18)
+        f"{eur(v['s_dph'])} s DPH\n{v['hodiny']:.0f} hodín · {eur(v['sadzba'])} za hodinu" + (f"\nzľava {d.get('zlava_pct', 0):g} %" if v["zlava"] else "")
+        + (f"\n\nNávratnosť približne {cislo_sk(navratnost(d, v)['mesiace'])} mesiaca" if navratnost(d, v)["mesiace"] else ""), 18)
     cd = CategoryChartData(); cd.categories = [p["nazov"] for p in v["polozky"]]; cd.add_series("Cena", [p["spolu"] for p in v["polozky"]])
     gr = s.shapes.add_chart(XL_CHART_TYPE.DOUGHNUT, Inches(6.6), Inches(1.6), Inches(6.2), Inches(5), cd).chart
     gr.has_legend = True; gr.legend.position = XL_LEGEND_POSITION.RIGHT; gr.legend.include_in_layout = False; gr.legend.font.size = PPt(11)
@@ -497,7 +626,8 @@ def vyrob_pptx(d, v, cesta):
         txt(s, Inches(1.6), y, Inches(11), Inches(1.1), z, 22)
     # 10 ďalší krok
     s = prs.slides.add_slide(prazdny); obdlznik(s, 0, 0, W, H, T)
-    txt(s, Inches(0.8), Inches(1.6), Inches(11.5), Inches(1), "Ďalší krok", 40, True, A)
+    txt(s, Inches(0.8), Inches(1.6), Inches(11.5), Inches(1), "Ďalší krok", 40, True, P)
+    wordmark(s, Inches(0.8), Inches(0.5), 20, BIELA)
     txt(s, Inches(0.8), Inches(2.8), Inches(11.5), Inches(2.5),
         "1. Krátky úvodný hovor\n2. Potvrdenie rozsahu a podpis ponuky\n3. Štart prvej fázy", 26, False, BIELA)
     txt(s, Inches(0.8), H - Inches(1.1), Inches(11), Inches(0.5), PATA, 12, False, BIELA)
@@ -518,6 +648,11 @@ def porovnaj(stare, nove, vs, vn, mena):
     for hs, hn in zip(stare["harmonogram"], nove["harmonogram"]):
         pridaj(f"Harmonogram: {hn['faza']}", f"od {hs['zaciatok_tyzden']}. týž., {hs['trvanie_tyzdne']} týž.",
                f"od {hn['zaciatok_tyzden']}. týž., {hn['trvanie_tyzdne']} týž.", [mena["docx"] + " (Harmonogram)", mena["pptx"] + " (snímka 7)"])
+    ns, nn = stare.get("navratnost") or {}, nove.get("navratnost") or {}
+    pridaj("Ušetrené hodiny týždenne", f"{ns.get('usetrene_hodiny_tyzden', 0):g} h", f"{nn.get('usetrene_hodiny_tyzden', 0):g} h",
+           [mena["docx"] + " (Zhrnutie, Návratnosť)", mena["pptx"] + " (snímka 8)"])
+    pridaj("Hodnota hodiny vo firme", eur(float(ns.get("hodnota_hodiny", 0))), eur(float(nn.get("hodnota_hodiny", 0))),
+           [mena["docx"] + " (Zhrnutie, Návratnosť)", mena["pptx"] + " (snímka 8)"])
     pridaj("Cena bez DPH", eur(vs["bez_dph"], 2), eur(vn["bez_dph"], 2), [mena["docx"] + " (titulná strana, Cena)", mena["pptx"] + " (snímka 8)"])
     pridaj("Cena s DPH", eur(vs["s_dph"], 2), eur(vn["s_dph"], 2), [mena["docx"] + " (Cena)", mena["pptx"] + " (snímka 8)"])
     return zmeny
