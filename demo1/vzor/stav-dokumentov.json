@@ -1,0 +1,112 @@
+{
+ "Vzorová Klima s.r.o.": {
+  "firma": {
+   "nazov": "Vzorová Klima s.r.o.",
+   "ico": "00000000",
+   "mesto": "Žilina",
+   "popis": "Vzorová Klima je vymyslená firma pre ukážku. Montuje a servisuje klimatizácie a tepelné čerpadlá pre domácnosti a menšie firmy v Žilinskom kraji. Má šesť technikov, dispečerku a vlastný sklad.",
+   "citaty": [
+    "Montáž do 14 dní od obhliadky.",
+    "Servis aj pre zariadenia, ktoré sme nemontovali.",
+    "Pracujeme v celom Žilinskom kraji."
+   ]
+  },
+  "obrat": {
+   "suma": 820000,
+   "rok": 2025,
+   "zdroj": "registra účtovných závierok"
+  },
+  "sluzba": {
+   "nazov": "Automatizácia objednávok servisu",
+   "preco": "Dnes prichádzajú žiadosti o servis telefonicky, e-mailom aj cez formulár na webe. Dispečerka ich ručne prepisuje do tabuľky a technikom ich posiela v správach. Navrhujeme jeden tok od žiadosti po faktúru.",
+   "ciele": [
+    "Každá žiadosť na jednom mieste do minúty",
+    "Technik vidí svoje zákazky v mobile",
+    "Faktúra odchádza v deň dokončenia"
+   ],
+   "vyzvy": [
+    "Dispečerka prepisuje každú žiadosť ručne.",
+    "Technici dostávajú zákazky v správach a strácajú prehľad.",
+    "Faktúry odchádzajú s týždňovým oneskorením."
+   ],
+   "prinosy": [
+    {
+     "cislo": "−12 h",
+     "text": "ručnej práce dispečerky týždenne"
+    },
+    {
+     "cislo": "1 deň",
+     "text": "od dokončenia po faktúru"
+    },
+    {
+     "cislo": "0",
+     "text": "stratených žiadostí"
+    }
+   ]
+  },
+  "sadzba": 60,
+  "zlava_pct": 10,
+  "dph_pct": 23,
+  "datum": "2026-11-28",
+  "platnost_dni": 14,
+  "polozky": [
+   {
+    "nazov": "Analýza procesu",
+    "popis": "Rozhovory s dispečerkou a technikmi, mapa dnešného toku",
+    "hodiny": 8
+   },
+   {
+    "nazov": "Príjem žiadostí",
+    "popis": "Spojenie telefónu, e-mailu a webového formulára do jednej schránky",
+    "hodiny": 16
+   },
+   {
+    "nazov": "Plánovanie technikov",
+    "popis": "Kalendár zákaziek a prehľad v mobile",
+    "hodiny": 20
+   },
+   {
+    "nazov": "Fakturácia",
+    "popis": "Automatické vystavenie faktúry po potvrdení zákazky",
+    "hodiny": 10
+   },
+   {
+    "nazov": "Zaučenie a podpora",
+    "popis": "Školenie tímu a mesiac podpory po spustení",
+    "hodiny": 6
+   }
+  ],
+  "harmonogram": [
+   {
+    "faza": "Analýza",
+    "zaciatok_tyzden": 1,
+    "trvanie_tyzdne": 1
+   },
+   {
+    "faza": "Príjem žiadostí",
+    "zaciatok_tyzden": 2,
+    "trvanie_tyzdne": 2
+   },
+   {
+    "faza": "Plánovanie technikov",
+    "zaciatok_tyzden": 3,
+    "trvanie_tyzdne": 3
+   },
+   {
+    "faza": "Fakturácia",
+    "zaciatok_tyzden": 5,
+    "trvanie_tyzdne": 1
+   },
+   {
+    "faza": "Zaučenie",
+    "zaciatok_tyzden": 6,
+    "trvanie_tyzdne": 1
+   }
+  ],
+  "paleta": {
+   "primarna": "#1D5C8C",
+   "akcent": "#F2A541",
+   "tmava": "#14283A"
+  }
+ }
+}
