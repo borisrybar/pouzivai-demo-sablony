@@ -611,7 +611,7 @@ def vyrob_pptx(d, v, cesta):
         mes = max(12, int(nv["mesiace"] * 2 + 0.999))
         graf = {"mesiace": [str(m) for m in range(mes + 1)],
                 "serie": [("Investícia", [v["bez_dph"]] * (mes + 1)), ("Úspora spolu", [round(nv["mesacne"] * m) for m in range(mes + 1)])]}
-    zaklad = os.path.dirname(os.path.abspath(cesta))
+    zaklad = os.path.dirname(os.path.abspath(__file__))  # fotky sú v repe šablón (demo1/foto)
     fotky = {k: os.path.join(zaklad, p) if not os.path.isabs(p) else p for k, p in (d.get("fotky") or {}).items()}
     fotky = {k: p for k, p in fotky.items() if os.path.exists(p)}
     prezentacia.vyrob(h, cesta, tema.farby_temy(d.get("paleta") or {}), fotky,

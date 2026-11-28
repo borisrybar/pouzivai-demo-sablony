@@ -132,5 +132,15 @@
   "primarna": "#1D5C8C",
   "akcent": "#F2A541",
   "tmava": "#14283A"
+ },
+ "fotky": {
+  "program": "foto/porada-tim.jpg",
+  "firma": "foto/technik.jpg",
+  "riesenie": "foto/mobil.jpg",
+  "investicia": "foto/klavesnica.jpg",
+  "spolupraca": "foto/porada-detail.jpg",
+  "tim_1": "foto/tim-zena-2.jpg",
+  "tim_2": "foto/tim-muz-3.jpg",
+  "tim_3": "foto/tim-zena-1.jpg"
  }
 }
