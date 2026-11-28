@@ -127,5 +127,10 @@
  "navratnost": {
   "usetrene_hodiny_tyzden": 12,
   "hodnota_hodiny": 18
+ },
+ "paleta": {
+  "primarna": "#1D5C8C",
+  "akcent": "#F2A541",
+  "tmava": "#14283A"
  }
 }
