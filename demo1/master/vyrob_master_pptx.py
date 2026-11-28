@@ -70,6 +70,8 @@ def tien(sh):
     from pptx.oxml.ns import qn
     from lxml import etree
     spPr = sh._element.spPr
+    for stary in spPr.findall(qn("a:effectLst")):  # shadow.inherit=False už pridal prázdny effectLst; dva za sebou PowerPoint odmietne
+        spPr.remove(stary)
     el = etree.SubElement(spPr, qn("a:effectLst"))
     sd = etree.SubElement(el, qn("a:outerShdw"), blurRad="190500", dist="38100", dir="5400000", algn="t", rotWithShape="0")
     c = etree.SubElement(sd, qn("a:srgbClr"), val="000000"); etree.SubElement(c, qn("a:alpha"), val="14000")
