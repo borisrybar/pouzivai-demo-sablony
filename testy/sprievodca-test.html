@@ -1,0 +1,48 @@
+<title>Test platený sprievodca</title>
+<style>
+:root{--bg:#ffffff;--fg:#111412;--mut:#5b6660;--card:#f4f8f5;--line:#dfe7e2;--acc:#12a150;--ok:#12a150;--err:#c0392b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1210;--fg:#eef2ef;--mut:#9aa69f;--card:#151b18;--line:#26302b;--acc:#2fc06c;--ok:#2fc06c;--err:#ff7b6b}}
+:root[data-theme="dark"]{--bg:#0e1210;--fg:#eef2ef;--mut:#9aa69f;--card:#151b18;--line:#26302b;--acc:#2fc06c;--ok:#2fc06c;--err:#ff7b6b}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif;margin:0;padding:24px 16px}
+main{max-width:720px;margin:auto}h1{font-size:1.4rem;margin:0 0 4px}p{color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:14px 0}
+button{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:9px 14px;font-weight:600;cursor:pointer;margin:4px 6px 4px 0}
+button:disabled{opacity:.5;cursor:default}
+pre{white-space:pre-wrap;word-break:break-word;font-size:13px;margin:8px 0 0}
+.ok{color:var(--ok);font-weight:600}.err{color:var(--err);font-weight:600}
+select{padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+</style>
+<main>
+<h1>Test: platený sprievodca cez konektor</h1>
+<p>Artefakt volá konektor pouzivAI TEST s prihlásením toho, kto ho práve pozerá. Krok sprievodcu príde len tomu, kto má prístup.</p>
+<div class="card"><b>Konektor</b>
+<div><select id="srv"></select> <span id="srvInfo"></span></div></div>
+<div class="card">
+<button id="b0">0. Úvod dema</button>
+<button id="b1">1. Kto som</button>
+<button id="bm">Čo mám zaplatené</button>
+<button id="b2">2. Daj krok 1 sprievodcu</button>
+<button id="b3">3. Daj krok 2</button>
+<div id="vysledok"></div></div>
+<p>Výsledok každého kroku si zapíš: kto si (účet), čo prišlo (krok / bez prístupu / chyba).</p>
+</main>
+<script>
+const KANDIDATI=["používAI.sk TEST","pouzivAI.sk TEST","používAI TEST","pouzivai.sk TEST"];
+const $=id=>document.getElementById(id);
+let mcp=null;
+function ukaz(stav,text,detail){const d=$("vysledok");d.innerHTML="";const p=document.createElement("p");p.className=stav;p.textContent=text;d.append(p);if(detail){const pre=document.createElement("pre");pre.textContent=typeof detail==="string"?detail:JSON.stringify(detail,null,1);d.append(pre);}}
+function chyba(e){const k=e&&e.code;const m={server_not_connected:"Konektor nie je pripojený v tomto konte Clauda (Nastavenia → Konektory).",needs_reauth:"Konektor treba znova pripojiť (Nastavenia → Konektory).",approval_required:"Treba povoliť volanie konektora v dialógu.",selection_required:"Vyber konektor v zozname.",not_in_manifest:"Tento konektor artefakt nemá povolený.",tool_error:"Platforma odmietla: "+(e&&e.message)};ukaz("err",m[k]||("Chyba "+(k||"")+": "+(e&&e.message||e)),e&&e.result?e.result:null);}
+async function volaj(tool,vstup){if(!mcp){ukaz("err","Volanie konektorov tu nie je dostupné (napr. cudzí zdieľaný artefakt).");return;}
+ const s=$("srv").value;ukaz("","Volám "+s+" …");
+ try{const r=await mcp.callTool(s,tool,vstup);ukaz("ok","Odpoveď prišla",r.payload!==undefined?r.payload:r);}catch(e){chyba(e);}}
+$("b0").onclick=()=>volaj("operacia_citaj",{operacia:"moja_sekcia_obsahu",vstup:{sekcia:"sprievodca-test"}});
+$("bm").onclick=()=>volaj("operacia_citaj",{operacia:"moj_obsah",vstup:{}});
+$("b1").onclick=()=>volaj("ja",{});
+$("b2").onclick=()=>volaj("operacia_citaj",{operacia:"moja_lekcia_obsahu",vstup:{sekcia:"sprievodca-test",lekcia:"krok-1"}});
+$("b3").onclick=()=>volaj("operacia_citaj",{operacia:"moja_lekcia_obsahu",vstup:{sekcia:"sprievodca-test",lekcia:"krok-2"}});
+for(const k of KANDIDATI){const o=document.createElement("option");o.textContent=k;$("srv").append(o);}
+(async()=>{try{mcp=await window.claude.use("mcp");}catch(e){mcp=null}
+ if(!mcp){$("srvInfo").textContent="Konektory v tomto zobrazení nie sú dostupné.";["b0","bm","b1","b2","b3"].forEach(b=>$(b).disabled=true);return;}
+ try{const l=await mcp.listTools();const mena=l.servers.map(s=>s.server+" ("+s.authStatus+")");$("srvInfo").textContent="Dostupné: "+(mena.join(", ")||"žiadny");
+  const najdeny=l.servers.find(s=>KANDIDATI.includes(s.server));if(najdeny)$("srv").value=najdeny.server;}catch(e){$("srvInfo").textContent="Zoznam konektorov sa nedal načítať ("+(e&&e.code)+").";}})();
+</script>
